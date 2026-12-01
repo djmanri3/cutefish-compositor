@@ -144,13 +144,63 @@ en el volumen `cutefish-fork-config`.
 
 El paquete se llama `cutefish-compositor`, revisión `1.0-1+crystalglass.9`, e incluye
 la aplicación, icono, lanzador, traducciones e interfaz D-Bus. `debian/README.fork`
-documenta su procedencia. Para compilar un DEB fuera de Docker, utiliza Debian
-Trixie con el repositorio Cutefish configurado como en `Dockerfile.webtop`, instala
-los paquetes de `Build-Depends` y ejecuta:
+documenta su procedencia. La siguiente guía genera un paquete instalable desde
+el código fuente utilizando el directorio `debian/` del repositorio.
+
+### Generar un .deb desde el código fuente
+
+Con Docker y Buildx instalados, clona el repositorio y ejecuta desde su raíz:
 
 ```bash
+git clone https://github.com/djmanri3/cutefish-compositor.git
+cd cutefish-compositor
+docker buildx build -f Dockerfile.webtop --target packages \
+  --platform linux/amd64 --build-arg BUILD_JOBS=4 \
+  --output type=local,dest=dist .
+tools/verify-package.sh dist/cutefish-compositor_1.0-1+crystalglass.9_amd64.deb
+```
+
+El resultado es `dist/cutefish-compositor_1.0-1+crystalglass.9_amd64.deb`. La etapa
+`packages` exporta el paquete sin arrancar el escritorio ni instalarlo en el host.
+Para ARM64 cambia `linux/amd64` por `linux/arm64` y el sufijo del archivo por
+`arm64`; si tu CPU es de otra arquitectura, el builder debe tener QEMU/binfmt.
+
+También puedes compilar directamente en **Debian Trixie**. Después de clonar el
+repositorio y entrar en su directorio, instala las herramientas y configura el
+repositorio Cutefish con la clave incluida, igual que hace el Dockerfile:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential dpkg-dev ca-certificates
+sudo install -D -m 644 docker/cutefish.asc /etc/apt/keyrings/cutefish.asc
+printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/cutefish.asc] https://download.cutefish.org/debian trixie-nightly main' \
+  | sudo tee /etc/apt/sources.list.d/cutefish.list
+sudo apt-get update
+# Lee las dependencias de compilación del debian/control local:
+sudo apt-get build-dep -y .
+dpkg-checkbuilddeps
 DEB_BUILD_OPTIONS="parallel=4 nocheck" dpkg-buildpackage --build=binary --no-sign
 ```
+
+`dpkg-buildpackage` compila y empaqueta; no necesitas ejecutar `sudo make install`.
+La compilación se ejecuta como usuario normal y deja los `.deb` **en el directorio
+padre del repositorio**, para la arquitectura nativa del equipo. La versión procede
+de `debian/changelog`. Comprueba e instala el paquete con:
+
+```bash
+PACKAGE_ARCH=$(dpkg --print-architecture)
+PACKAGE_VERSION=$(dpkg-parsechangelog -SVersion)
+PACKAGE_DEB="../cutefish-compositor_${PACKAGE_VERSION}_${PACKAGE_ARCH}.deb"
+tools/verify-package.sh "$PACKAGE_DEB"
+dpkg-deb --contents "$PACKAGE_DEB"
+sudo apt install "$PACKAGE_DEB"
+```
+
+El DEB principal incluye Crystal Glass Settings; un eventual paquete `-dbgsym`
+contiene símbolos de depuración y no es necesario para usarlo. `nocheck` omite las
+pruebas durante el empaquetado; consulta la sección de pruebas para ejecutarlas
+por separado. En Docker las herramientas quedan en la etapa builder; en una
+compilación directa se instalan en el sistema donde ejecutas estos comandos.
 
 La compilación es nativa para la arquitectura de la etapa; no hay rutas de
 bibliotecas amd64/arm64 codificadas. Para construir ambas plataformas hace falta
@@ -160,6 +210,30 @@ un builder compatible o QEMU:
 docker buildx build -f Dockerfile.webtop --platform linux/amd64,linux/arm64 \
   -t TU_REGISTRO/cutefish-fork-webtop:latest --push .
 ```
+
+### Paquetes para amd64 y arm64
+
+La [release v1.0-crystalglass.9](https://github.com/djmanri3/cutefish-compositor/releases/tag/v1.0-crystalglass.9)
+publica los DEB por arquitectura. El DEB ARM64 también se conserva en `packages/`
+en `main`, junto con su suma SHA-256 y procedencia. Selecciona la que devuelve
+`dpkg --print-architecture` en el equipo de destino. Para reproducir la
+compilación ARM64 desde un host amd64 con QEMU/binfmt habilitado:
+
+```bash
+docker buildx build -f Dockerfile.webtop --platform linux/arm64 \
+  --target packages --build-arg BUILD_JOBS=6 \
+  --output type=local,dest=dist .
+tools/verify-package.sh dist/cutefish-compositor_1.0-1+crystalglass.9_arm64.deb
+dpkg-deb -f dist/cutefish-compositor_1.0-1+crystalglass.9_arm64.deb Architecture
+# Debe devolver arm64.
+```
+
+Para amd64 utiliza `--platform linux/amd64`. Los dos archivos tienen nombres
+distintos y pueden exportarse al mismo directorio. La compilación bajo QEMU
+puede tardar más que en una máquina ARM64 nativa. Instala el paquete de tu
+arquitectura con `sudo apt install ./cutefish-compositor_1.0-1+crystalglass.9_arm64.deb`
+(sustituye `arm64` por `amd64` cuando corresponda), con el repositorio Cutefish
+de Debian Trixie configurado para resolver sus dependencias.
 
 ### Pruebas de esta integración
 
@@ -199,8 +273,17 @@ upstream seleccionadas de opciones, teclado, escena, animaciones, daño, captura
 cross-fade y portapapeles. En el contenedor final se han comprobado la aplicación
 nativa, los cambios en caliente, exclusiones y persistencia, clics reales en
 minimizar/cerrar, Chromium Wayland y pegado desde Selkies con Unicode y múltiples
-líneas. Las pruebas gráficas usaron contenedores desechables independientes;
-la compilación arm64 no se ha ejecutado en esta validación.
+líneas. Las pruebas gráficas usaron contenedores desechables independientes.
+
+Validación adicional en **linux/arm64 bajo QEMU**: compilación completa del DEB
+`.9`, metadatos `Architecture: arm64` y ejecutables ELF AArch64 comprobados,
+recursos/dependencias verificados, instalación correcta con `dpkg`, comprobación
+APT sin dependencias pendientes, bibliotecas dinámicas resueltas y arranque de
+`cutefish-compositor --help`. También pasan las pruebas Crystal Glass de
+configuración, política de ventanas, daño, subsuperficies y píxeles EGL con
+llvmpipe, así como D-Bus, persistencia, restauración y scroll. Esta validación
+se ha ejecutado por emulación; no incluye una sesión gráfica interactiva ni
+pruebas en hardware ARM físico.
 
 La prueba gráfica de ajustes está en `tests/webtop-crystal-settings.py`; requiere
 un contenedor de prueba a 1600 × 1000, el usuario `abc` y `/lsiopy/bin/python3`.
