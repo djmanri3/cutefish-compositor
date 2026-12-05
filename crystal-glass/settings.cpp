@@ -72,6 +72,10 @@ bool Settings::eligible(const std::string &id) const {
 float Settings::fraction(const char *key) const { return float(m_values[key].toDouble() / 100.0); }
 float Settings::opacity() const { return 1.0f - fraction("transparency"); }
 int Settings::radius() const { return int(std::lround(fraction("rounding") * 40)); }
+render::BackgroundDetection Settings::detection() const {
+    return {fraction("backgroundSensitivity"), fraction("textProtection"),
+            fraction("imageProtection"), fraction("neutralTolerance"), fraction("maskSmoothing")};
+}
 render::GlassParams Settings::glass() const {
     render::GlassParams g;
     g.enabled = m_values["material"].toBool();

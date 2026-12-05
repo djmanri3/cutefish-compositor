@@ -140,7 +140,8 @@ void WindowVisualController::update()
         surface->node()->setForcedGlass(crystalEligible(*m_window)
                 ? base::Rect(surface->contentSize()) : base::Rect(),
                 settings.radius(), settings.glass(), settings.opacity(),
-                settings.values()["backgroundOnly"].toBool());
+                settings.values()["backgroundOnly"].toBool(), settings.detection(),
+                m_window->clientExteriorInsets().inset(base::Rect(surface->contentSize())));
     }
     if (m_node)
         m_node->setState(evaluate(*m_window, m_window->manager()->visualStyle()));

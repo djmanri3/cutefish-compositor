@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
     auto enabled = content->addChild<ui::Switch>("Activar efectos");
     auto material = content->addChild<ui::Switch>("Material Crystal Glass");
     auto backgroundOnly = content->addChild<ui::Switch>("Fondos grises y negros; proteger contenido (aproximado)");
-    backgroundOnly->setToolTip("Vuelve translúcidos los fondos grises y negros. Protege los colores, el detalle y los vídeos recibidos por separado; las zonas grises lisas de imágenes pueden verse afectadas.");
+    backgroundOnly->setToolTip("Detecta regiones neutras uniformes conectadas a los bordes y protege contornos y alfa original. Las imágenes planas integradas en el fondo no siempre se pueden distinguir; aumenta la protección o excluye la aplicación.");
     auto presets = content->addChild<ui::Row>(); presets->setSpacing(8);
     auto bus = base::dbus::Connection::session();
     auto call = [&](const std::string &method, const std::string *json = nullptr) {

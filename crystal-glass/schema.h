@@ -8,13 +8,18 @@
 namespace cutefish::crystal {
 using base::json::Value;
 struct Parameter { const char *key; const char *label; int initial; };
-inline constexpr std::array<Parameter, 12> parameters {{
+inline constexpr std::array<Parameter, 17> parameters {{
     {"transparency", "Transparencia", 25}, {"blur", "Blur", 25},
     {"rounding", "Esquinas redondeadas", 45}, {"bevel", "Anchura del bisel", 55},
     {"depth", "Profundidad", 50}, {"refraction", "Refracción", 40},
     {"chroma", "Aberración cromática", 5}, {"reflections", "Reflejos", 15},
     {"edgeLight", "Iluminación de bordes", 75}, {"innerShadow", "Sombreado interior", 10},
-    {"saturation", "Saturación", 100}, {"tint", "Tinte", 5}
+    {"saturation", "Saturación", 100}, {"tint", "Tinte", 5},
+    {"backgroundSensitivity", "Sensibilidad de fondos", 35},
+    {"textProtection", "Protección de textos y contornos", 100},
+    {"imageProtection", "Protección de imágenes e iconos", 100},
+    {"neutralTolerance", "Tolerancia de grises y negros", 35},
+    {"maskSmoothing", "Suavizado de límites", 50}
 }};
 inline Value defaults() {
     auto v = Value::object({{"enabled", true}, {"material", true}, {"backgroundOnly", true},

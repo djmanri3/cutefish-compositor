@@ -59,7 +59,9 @@ public:
                            const ui::Path &shape = {});
 
     void setForcedGlass(const base::Rect &rect, int radius, const render::GlassParams &glass,
-                        float opacity, bool backgroundOnly = false);
+                        float opacity, bool backgroundOnly = false,
+                        const render::BackgroundDetection &detection = {},
+                        const base::Rect &detectionRect = {});
     bool forcedGlass() const { return !m_forcedRect.isEmpty(); }
     const SurfaceNode *forcedGlassOwner() const;
     bool selectiveGlass() const {
@@ -156,6 +158,8 @@ private:
     ui::Path m_forcedShape;
     float m_forcedOpacity = 1;
     bool m_forcedBackgroundOnly = false;
+    render::BackgroundDetection m_detection;
+    base::Rect m_detectionRect;
     base::Rect m_subsurfaceBlurRect;
     int m_subsurfaceBlurRadius = 0;
     ui::Path m_subsurfaceBlurShape;

@@ -17,6 +17,7 @@
 #include <vector>
 
 
+#include "render/background_detection.h"
 #include "render/dmabuf.h"
 #include "render/glass.h"
 #include "render/output_render_context.h"
@@ -187,6 +188,8 @@ public:
     float opacityScale = 1;
     // Scoped by SurfaceNode; 1 bypasses selective background processing.
     float crystalBackgroundOpacity = 1;
+    BackgroundDetection crystalDetection;
+    base::RectF crystalBackgroundBounds {0, 0, 1, 1};
     // An opaque texture drawn at an opacity below 1 then replaces the pixels
     // under it, scaled, instead of blending.
     bool overwriteOpaque = false;

@@ -91,7 +91,8 @@ bool EglRenderer::initPrograms(const char *fragmentOverride, const char *externa
                                                 : clippedFragment(shaders::color_fragment_shader))
                                       .c_str());
     auto texture = GlProgram::create(shaders::texture_vertex_shader,
-                                     clippedFragment(shaders::texture_fragment_shader).c_str());
+                                     clippedFragment((std::string(shaders::texture_fragment_shader)
+                                                      + shaders::crystal_background_shader).c_str()).c_str());
     auto crossFade = GlProgram::create(shaders::texture_vertex_shader,
                                        clippedFragment(shaders::crossfade_fragment_shader).c_str());
     if (!color || !texture || !crossFade)
@@ -99,7 +100,8 @@ bool EglRenderer::initPrograms(const char *fragmentOverride, const char *externa
     auto external =
             GlProgram::create(shaders::texture_vertex_shader,
                               (externalOverride ? std::string(externalOverride)
-                                                : clippedFragment(shaders::external_fragment_shader,
+                                                : clippedFragment((std::string(shaders::external_fragment_shader)
+                                                                   + shaders::crystal_background_shader).c_str(),
                                                                   shaders::external_extension))
                                       .c_str());
     if (!external)
@@ -152,6 +154,9 @@ void EglRenderer::resolveTextureUniforms(TextureUniforms &uniforms, const GlProg
     uniforms.hasAlpha = program.uniform("uHasAlpha");
     uniforms.crystalBackgroundOpacity = program.uniform("uCrystalBackgroundOpacity");
     uniforms.crystalTexel = program.uniform("uCrystalTexel");
+    uniforms.crystalDetection = program.uniform("uCrystalDetection");
+    uniforms.crystalSmoothing = program.uniform("uCrystalSmoothing");
+    uniforms.crystalBounds = program.uniform("uCrystalBounds");
     // The sampler always reads unit 0.
     glUseProgram(program);
     glUniform1i(uniforms.texture, 0);

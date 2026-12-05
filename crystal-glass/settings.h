@@ -5,6 +5,7 @@
 #include "base/dbus.h"
 #include "base/signal.h"
 #include "render/glass.h"
+#include "render/background_detection.h"
 
 namespace cutefish::crystal {
 class Settings {
@@ -17,6 +18,7 @@ public:
     float opacity() const;
     int radius() const;
     render::GlassParams glass() const;
+    render::BackgroundDetection detection() const;
     base::Signal<> changed;
 private:
     Settings();

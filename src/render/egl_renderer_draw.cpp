@@ -498,6 +498,15 @@ void EglRenderer::drawTextureQuads(GlTexture *glTexture, const TextureQuad *quad
         glUniform1f(uniforms.crystalBackgroundOpacity, backgroundOpacity);
         uniforms.lastCrystalBackgroundOpacity = backgroundOpacity;
     }
+    if (backgroundOpacity < 1.0f) {
+        const auto &d = crystalDetection;
+        glUniform4f(uniforms.crystalDetection, d.sensitivity, d.textProtection,
+                    d.imageProtection, d.neutralTolerance);
+        glUniform1f(uniforms.crystalSmoothing, d.smoothing);
+        const auto &b = crystalBackgroundBounds;
+        glUniform4f(uniforms.crystalBounds, b.x(),
+                    glTexture->inverted ? 1.0 - b.bottom() : b.y(), b.width(), b.height());
+    }
     glUniform2f(uniforms.crystalTexel, 1.0f / glTexture->size().width(),
                 1.0f / glTexture->size().height());
     const GLuint positionAttr = GlProgram::kPositionAttribute;

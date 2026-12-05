@@ -1,3 +1,61 @@
+cutefish-compositor (1.0-1+crystalglass.16) unstable; urgency=medium
+
+  * Stop interpreting native backdrop blur rectangles as semantic background
+    masks: opaque grey calculator buttons must retain their original fill.
+  * Require independent background evidence inside native blur regions too,
+    and add RGB/external texture regressions for neutral opaque controls.
+  * Correct text fringes in uniform web panels differing from border palette
+    colours by one 8-bit shade, keeping exact local contour validation.
+
+ -- Local Cutefish maintenance <maintainers@localhost>  Sat, 05 Dec 2026 12:00:00 +0100
+
+cutefish-compositor (1.0-1+crystalglass.15) unstable; urgency=medium
+
+  * Separate baked background contributions from confidently identified narrow
+    neutral antialiased contours, preserving foreground coverage and core colour.
+  * Refine exact background collars with short contiguous routes to flat patches
+    while retaining dense image protection and conservative ambiguity handling.
+
+ -- Local Cutefish maintenance <maintainers@localhost>  Sat, 05 Dec 2026 12:00:00 +0100
+
+cutefish-compositor (1.0-1+crystalglass.14) unstable; urgency=medium
+
+  * Remove opaque background collars around text and controls when exact
+    uniform background evidence is available on independent surface edges.
+  * Keep antialiased glyph shades unchanged and guard dense image details at
+    multiple distances; add a regression for background pixels beside text.
+
+ -- Local Cutefish maintenance <maintainers@localhost>  Sat, 05 Dec 2026 12:00:00 +0100
+
+cutefish-compositor (1.0-1+crystalglass.13) unstable; urgency=medium
+
+  * Detect uniform backgrounds with native translucency without losing their
+    original premultiplied alpha; protect alpha contours and embedded graphics.
+  * Treat native blur regions as positive evidence without vetoing other panels;
+    retain conservative inference for curved and complex client hints.
+  * Exclude advertised client shadow margins from background colour evidence.
+
+ -- Local Cutefish maintenance <maintainers@localhost>  Sat, 05 Dec 2026 12:00:00 +0100
+
+cutefish-compositor (1.0-1+crystalglass.12) unstable; urgency=medium
+
+  * Replace fragment-relative continuity rays with stable uniform border seeds
+    to prevent text and controls from projecting bands across backgrounds.
+  * Add a pixel regression reproducing the live settings window artefacts in
+    both RGB and external EGLImage textures.
+
+ -- Local Cutefish maintenance <maintainers@localhost>  Sat, 05 Dec 2026 12:00:00 +0100
+
+cutefish-compositor (1.0-1+crystalglass.11) unstable; urgency=medium
+
+  * Detect neutral backgrounds conservatively using local uniformity, contours
+    and sampled continuity to surface borders; prefer client blur regions.
+  * Preserve text antialiasing, graphic details and premultiplied client alpha
+    in both RGB and external EGLImage composition paths.
+  * Add five persistent, live background detection and protection controls.
+
+ -- Local Cutefish maintenance <maintainers@localhost>  Sat, 05 Dec 2026 12:00:00 +0100
+
 cutefish-compositor (1.0-1+crystalglass.10) unstable; urgency=medium
 
   * Make the AMDGPU peak stable-pstate override opt-in, leaving power management

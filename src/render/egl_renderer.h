@@ -196,6 +196,9 @@ private:
         GLint hasAlpha = -1;
         GLint crystalBackgroundOpacity = -1;
         GLint crystalTexel = -1;
+        GLint crystalDetection = -1;
+        GLint crystalSmoothing = -1;
+        GLint crystalBounds = -1;
         float lastAlpha = -1;
         float lastSwizzle = -1;
         float lastHasAlpha = -1;

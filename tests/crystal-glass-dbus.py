@@ -39,7 +39,7 @@ try:
     restored = json.loads(config.read_text())
     assert restored['blur'] == 25 and restored['material'] is True and restored['backgroundOnly'] is True
     # Persistence across process restart, without reusing static state.
-    assert call('UpdateSettings', '{"blur":67}') == '(true,)'
+    assert call('UpdateSettings', '{"blur":67,"textProtection":83,"imageProtection":97,"maskSmoothing":41}') == '(true,)'
 finally:
     server.terminate()
     server.wait(timeout=10)
@@ -51,7 +51,11 @@ try:
     assert server.stdout.readline().strip() == 'READY'
     assert 'chromiumIntegration' not in call('GetSettings')
     assert call('UpdateSettings', '{"chromiumIntegration":true}') == '(false,)'
-    assert '67' in call('GetSettings')
+    settings_reply = call('GetSettings')
+    assert '67' in settings_reply
+    for key, value in [('textProtection', 83), ('imageProtection', 97), ('maskSmoothing', 41)]:
+        assert json.loads(config.read_text())[key] == value
+        assert key in settings_reply and str(value) in settings_reply
 finally:
     server.terminate()
     server.wait(timeout=10)

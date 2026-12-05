@@ -69,10 +69,10 @@ código, sobre la revisión upstream `489f5f3`. Conserva las mejoras posteriores
   dinámica y scroll de Selkies/Pixelflux.
 - Crystal Glass nativo y **Crystal Glass Settings**, con el toolkit de Cutefish,
   D-Bus de sesión, perfiles, exclusiones y persistencia.
-- Opción **Fondos grises y negros** de la versión anterior a YouTube. Conserva
-  colores/detalle y los formatos de vídeo YUV reconocidos; es una aproximación y
-  puede afectar imágenes grises lisas ya mezcladas en RGB. No incluye la extensión
-  de YouTube, su puente ni la reconstrucción de texto.
+- Opción **Fondos grises y negros** con detección conservadora de uniformidad,
+  regiones uniformes en bordes y protección de contornos, texto y vídeos YUV.
+  Comparte la máscara GPU entre texturas RGB y EGLImage externas. No incluye
+  la extensión de YouTube, su puente ni reconocimiento de texto.
 - Portapapeles de Selkies autorizado sólo en modo Webtop (`CUTEFISH_WEBTOP=1`),
   para el lanzador Selkies del mismo usuario; la sesión nativa conserva su política.
 
@@ -98,11 +98,62 @@ exclusiones por application ID exacto.
 | Sombreado interior | 10 % |
 | Saturación | 100 % |
 | Tinte | 5 % |
+| Sensibilidad de fondos | 35 % |
+| Protección de textos y contornos | 100 % |
+| Protección de imágenes e iconos | 100 % |
+| Tolerancia de grises y negros | 35 % |
+| Suavizado de límites | 50 % |
 
 Se aplica a ventanas normales de Cutefish, Qt, GTK, Chromium y XWayland. Se excluyen
 escritorio, dock, paneles, ventanas emergentes y pantalla completa. El blur nativo
 del cliente se conserva por separado; no se utiliza Picom ni un compositor X11.
 Cerrar y minimizar la aplicación de ajustes conserva la corrección de la cabecera.
+
+La detección exige neutralidad, uniformidad local y muestras uniformes de color
+coincidente en dos bordes distintos de la superficie. Los puntos de referencia
+son fijos: el texto distante no proyecta bandas sobre el fondo. Las discontinuidades
+locales protegen el contenido y los colores originales de los trazos.
+Cuando el píxel coincide exactamente con un fondo uniforme confirmado en dos
+bordes, la transparencia puede llegar hasta el contorno sin conservar un collar
+opaco. Una comprobación de densidad a dos distancias protege el detalle de imágenes
+antes de permitir esa excepción. Una ruta corta y continua hacia una zona uniforme
+puede confirmar también el fondo entre controles cercanos. El suavizado no filtra
+los colores del cliente.
+
+En contornos neutros estrechos con extremos uniformes repetidos, se estima la
+cobertura del trazo y se retira sólo la contribución del fondo ya mezclado en
+el antialiasing. Los núcleos del trazo conservan su color; los valores RGBA de
+borde cambian para componer esa misma cobertura sobre el fondo nuevo. La operación
+es idéntica al original con atenuación cero. Se exige un único fondo confirmado,
+mezcla coherente de RGB y alfa, espacio de fondo a ambos lados y protección de
+textura de imagen. El contenido ambiguo se conserva. No se rasterizan fuentes ni
+se reconstruyen glifos mediante OCR. El blur sigue leyendo sólo
+el backdrop anterior a la ventana. No hay lecturas de framebuffer a CPU ni nuevas
+pasadas o texturas auxiliares: la máscara se evalúa en el shader de composición,
+con bucles acotados y salidas tempranas. La separación del antialiasing se evalúa
+sólo en candidatos a contorno; las zonas planas y los colores protegidos la omiten.
+
+Las regiones nativas de blur describen el filtro del backdrop; el protocolo
+actual no aporta una máscara semántica que separe fondos y controles del búfer.
+Por eso no convierten automáticamente los grises de su interior en fondos:
+los botones, iconos y otros elementos opacos necesitan la misma protección de
+contenido que el resto de la ventana. Los márgenes de sombra anunciados por el
+cliente se excluyen de la búsqueda de colores de fondo.
+
+La detección compara RGB desmultiplicado y uniformidad de alfa, incluidos fondos
+nativos parcialmente transparentes. Sólo los fondos detectados escalan su RGB y
+su alfa originales por el mismo factor, manteniendo el blending premultiplicado
+(`ONE`, `ONE_MINUS_SRC_ALPHA`). Los contornos de alfa y el contenido protegido
+conservan sus valores. La opacidad global del cliente y las animaciones mantienen
+su comportamiento.
+
+El respaldo de regiones se aproxima mediante tres puntos fijos por borde y sus
+vecindarios uniformes; no equivale a una segmentación semántica. Una imagen plana integrada en RGB puede resultar
+indistinguible de un fondo, y la protección conservadora puede dejar zonas de
+fondo opacas cerca de texto o gráficos. Para contenido ambiguo se pueden reforzar
+los controles o excluir su application ID. No se garantiza identificación perfecta
+de imágenes a partir de un búfer aplanado. Los controles se guardan y aplican en
+vivo; bajar las protecciones permite una detección más permisiva.
 
 La configuración se guarda atómicamente en
 `$XDG_CONFIG_HOME/cutefish/crystal-glass.json`, con fallback en
@@ -115,7 +166,9 @@ El compositor publica `org.cutefish.CrystalGlass` en el bus de sesión, objeto
 `Reset() → b` y señal `SettingsChanged`. Los porcentajes se validan entre 0 y 100;
 una actualización inválida se rechaza completa. Las claves son `transparency`,
 `blur`, `rounding`, `bevel`, `depth`, `refraction`, `chroma`, `reflections`,
-`edgeLight`, `innerShadow`, `saturation`, `tint`; los booleanos son `enabled`,
+`edgeLight`, `innerShadow`, `saturation`, `tint`, `backgroundSensitivity`,
+`textProtection`, `imageProtection`, `neutralTolerance`, `maskSmoothing`;
+los booleanos son `enabled`,
 `material`, `backgroundOnly`, y los IDs están en `excludedApplications`.
 
 ```bash

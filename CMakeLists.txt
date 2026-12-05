@@ -739,7 +739,7 @@ set(CUTEFISH_SHADER_NAMES
     color_vertex_shader color_fragment_shader
     texture_vertex_shader texture_fragment_shader crossfade_fragment_shader
     blur_fragment_shader blur_mask_fragment_shader glass_fragment_shader
-    external_fragment_shader external_extension
+    external_fragment_shader external_extension crystal_background_shader
     rounded_clip clipped_precision clipped_main)
 set(CUTEFISH_SHADER_FILES)
 foreach(name IN LISTS CUTEFISH_SHADER_NAMES)

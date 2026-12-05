@@ -25,15 +25,18 @@ const SurfaceNode *SurfaceNode::forcedGlassOwner() const
 }
 
 void SurfaceNode::setForcedGlass(const base::Rect &rect, int radius,
-                                 const render::GlassParams &glass, float opacity, bool backgroundOnly)
+                                 const render::GlassParams &glass, float opacity, bool backgroundOnly,
+                                 const render::BackgroundDetection &detection, const base::Rect &detectionRect)
 {
     if (m_forcedRect == rect && m_forcedRadius == radius && m_forcedGlass == glass
-        && m_forcedOpacity == opacity && m_forcedBackgroundOnly == backgroundOnly) return;
+        && m_forcedOpacity == opacity && m_forcedBackgroundOnly == backgroundOnly && m_detection == detection && m_detectionRect == detectionRect) return;
     m_forcedRect = rect;
     m_forcedRadius = radius;
     m_forcedGlass = glass;
     m_forcedOpacity = opacity;
     m_forcedBackgroundOnly = backgroundOnly;
+    m_detection = detection;
+    m_detectionRect = detectionRect;
     // The scene damage planner observes this revision, invalidates the backdrop
     // cache and damages the previous and new paint bounds, even with idle clients.
     notifyChanged();
@@ -120,8 +123,25 @@ void SurfaceNode::paint(render::Renderer &renderer, const base::Rect &absoluteGe
     renderer.waitFence(m_acquireFence);
     const auto *owner = forcedGlassOwner();
     const float savedBackgroundOpacity = renderer.crystalBackgroundOpacity;
+    const auto savedDetection = renderer.crystalDetection;
+    const auto savedBounds = renderer.crystalBackgroundBounds;
     const bool selective = selectiveGlass();
+    if (selective) renderer.crystalDetection = owner->m_detection;
     renderer.crystalBackgroundOpacity = selective ? owner->m_forcedOpacity : 1.0f;
+    if (selective) {
+        // Exclude known client shadow margins from colour evidence, without
+        // changing their geometry, decoration or original alpha.
+        const base::Rect body = m_detectionRect.isEmpty()
+                ? base::Rect(absoluteGeometry.size()) : m_detectionRect;
+        const auto mapped = [&](const base::Rect &rect) {
+            return m_textureMapping.mapRect(base::RectF(
+                    double(rect.x()) / absoluteGeometry.width(),
+                    double(rect.y()) / absoluteGeometry.height(),
+                    double(rect.width()) / absoluteGeometry.width(),
+                    double(rect.height()) / absoluteGeometry.height()));
+        };
+        renderer.crystalBackgroundBounds = mapped(body);
+    }
     // alpha() remains the conservative opacity for occlusion and scanout.
     // In selective mode the shader applies the Crystal factor per pixel;
     // client opacity and animation opacity still affect the whole surface.
@@ -137,6 +157,8 @@ void SurfaceNode::paint(render::Renderer &renderer, const base::Rect &absoluteGe
         renderer.drawTextureMapped(m_texture.get(), absoluteGeometry, alpha, m_textureMapping);
     }
     renderer.crystalBackgroundOpacity = savedBackgroundOpacity;
+    renderer.crystalDetection = savedDetection;
+    renderer.crystalBackgroundBounds = savedBounds;
     if (contentAlpha() > 0)
         renderer.recordPresentation(m_presentationContent, absoluteGeometry);
 }
