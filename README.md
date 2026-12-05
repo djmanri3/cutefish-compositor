@@ -46,6 +46,20 @@ in [LICENSE.sommelier](LICENSE.sommelier), and
 
 ## Crystal Glass y Webtop/Selkies (este fork)
 
+### Diagnóstico AMDGPU (.10)
+
+La revisión `.10` deja desactivada por defecto la solicitud de estado de
+rendimiento máximo de AMDGPU. El controlador administra las frecuencias y el
+voltaje; Crystal Glass y la aceleración gráfica continúan activos. Para volver
+al comportamiento anterior, inicia el compositor con `CUTEFISH_AMDGPU_BOOST=1`.
+Al arrancar se registra si el override está desactivado.
+
+Este cambio elimina una intervención opcional sobre el estado de energía de la
+GPU. Es una mitigación de un posible desencadenante, no una confirmación de la
+causa de los bloqueos: requiere comprobar sesiones largas en la RX 6600 XT.
+Los tests de `amdgpu_boost_test` interceptan las llamadas DRM y verifican que el
+camino por defecto no consulta ni crea contextos en el dispositivo.
+
 Este fork integra los cambios de `webtop-cutefish-wayland` directamente en el
 código, sobre la revisión upstream `489f5f3`. Conserva las mejoras posteriores a
 `1c0a077`, incluidas las transiciones de ventanas y el renderer dividido en

@@ -5,7 +5,11 @@
 #include "backend/drm/amdgpu_boost.h"
 
 #include <amdgpu_drm.h>
+#include <cstdlib>
+#include <string_view>
 #include <xf86drm.h>
+
+#include "core/logging.h"
 
 namespace cutefish::backend {
 
@@ -40,6 +44,14 @@ bool peakForcesFan(int fd)
 
 std::unique_ptr<AmdgpuBoost> AmdgpuBoost::create(int fd)
 {
+    // Stable pstate is a device-wide power-management override, not a rendering
+    // requirement. Leave clock and voltage transitions to the driver unless
+    // explicitly requested, including on GPUs outside the fan blacklist.
+    const char *enabled = std::getenv("CUTEFISH_AMDGPU_BOOST");
+    if (!enabled || std::string_view(enabled) != "1") {
+        CF_INFO(cfDrm) << "AMDGPU peak pstate override disabled (opt in with CUTEFISH_AMDGPU_BOOST=1)";
+        return nullptr;
+    }
     if (peakForcesFan(fd))
         return nullptr;
 

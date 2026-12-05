@@ -1,3 +1,13 @@
+cutefish-compositor (1.0-1+crystalglass.10) unstable; urgency=medium
+
+  * Make the AMDGPU peak stable-pstate override opt-in, leaving power management
+    to the driver by default. Allow explicit opt-in with CUTEFISH_AMDGPU_BOOST=1.
+  * Test that the default and disabled paths issue no AMDGPU device requests.
+  * This mitigates a suspected trigger; repeated-session hardware validation
+    is still required for the reported Radeon RX 6600 XT GPU resets.
+
+ -- Local Cutefish maintenance <maintainers@localhost>  Fri, 04 Dec 2026 22:30:00 +0100
+
 cutefish-compositor (1.0-1+crystalglass.9) unstable; urgency=medium
 
   * Integrate native Crystal Glass, settings and Webtop remote output in the fork.

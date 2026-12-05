@@ -68,6 +68,9 @@ cutefish_add_test(drm_configuration_planner_test cutefish-fake-drm)
 cutefish_add_test(drm_multi_device_planner_test cutefish-backend)
 cutefish_add_test(drm_hotplug_monitor_test cutefish-backend)
 cutefish_add_test(gpu_boost_policy_test cutefish-backend)
+cutefish_add_test(amdgpu_boost_test cutefish-backend)
+target_link_options(amdgpu_boost_test PRIVATE
+    "-Wl,--wrap=drmCommandWrite" "-Wl,--wrap=drmCommandWriteRead")
 cutefish_add_test(libseat_session_test cutefish-backend)
 
 add_executable(cutefish-shm-demo manual/shm_client.cpp)

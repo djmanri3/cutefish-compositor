@@ -22,8 +22,8 @@ namespace cutefish::backend {
 class AmdgpuBoost
 {
 public:
-    // Null when the device refuses a context, or the peak pstate would run
-    // its fan at full speed.
+    // Disabled unless CUTEFISH_AMDGPU_BOOST=1. Null also when the device refuses
+    // a context, or the peak pstate would run its fan at full speed.
     static std::unique_ptr<AmdgpuBoost> create(int fd);
     ~AmdgpuBoost();
 
