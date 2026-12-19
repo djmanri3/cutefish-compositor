@@ -16,6 +16,7 @@
 #include <GLES3/gl3.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -332,6 +333,64 @@ int main(int argc, char **argv) {
             check(std::abs(int(webEdge[0])-webRed) <= 2
                   && std::abs(int(webEdge[2])-(webRed+127.5f*(1-webCoverage))) <= 2,
                   "small web panel shade differences do not retain an opaque antialias fringe");
+            auto webAdjacent = read(28,32);
+            check(std::abs(int(webAdjacent[2])-140) <= 2,
+                  "one-level panel background stays transparent beside the stroke");
+            // The navigation plate has a shallow trough between a bright rim
+            // and its lower highlight. A one-level match along that trough
+            // must not punch a horizontal slit through the two segments.
+            for (int background : {28, 245}) {
+                painted.setForcedGlass({0,0,64,64}, 0, plain, .5f, true, {1,1,1,.55f,1});
+                for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+                    auto *p = pixels.data() + (y * 64 + x) * 4;
+                    int value = background;
+                    if (x >= 10 && x < 54 && y >= 16 && y < 40) {
+                        value += std::min(10, 1 + std::max(0, std::abs(y-23)-1));
+                        if (x == 32 || std::abs(x-20) == std::abs(y-27))
+                            value = 128;
+                    }
+                    p[0] = p[1] = p[2] = value;
+                    p[3] = 255;
+                }
+                check(renderer->updateTexture(source.get(), pixels.data(), 256, render::PixelFormat::Rgba8888),
+                      "navigation gradient upload");
+                renderer->clear({0,0,1,1}); painted.render(*renderer);
+                for (int x = 12; x < 52; ++x) {
+                    auto plate = read(x,23);
+                    check(std::abs(int(plate[2])-int(plate[0])) <= 2,
+                          "navigation plate keeps a continuous fill beneath both arrows");
+                }
+                auto outside = read(30,48);
+                check(int(outside[2])-int(outside[0]) >= 125, "background outside plate remains transparent");
+            }
+            painted.setForcedGlass({0,0,64,64}, 0, plain, .5f, true);
+            // Soft, baked-in button shadows move across both themes.
+            // A small shade change must not switch the whole fringe to opaque.
+            for (int background : {32, 230}) for (int offset : {0, 1, 3}) {
+                const int alpha = offset == 1 ? 240 : 255;
+                painted.setOpaque(alpha == 255);
+                for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+                    auto *p = pixels.data() + (y * 64 + x) * 4;
+                    int distance = std::max(std::abs(x-30-offset), std::abs(y-32)) - 10;
+                    int shadow = std::max(0, 7-distance);
+                    if (offset == 3 && distance > 0 && distance < 7)
+                        shadow += (x+y) % 2; // Quantized shadow between controls.
+                    int value = distance <= 0 ? background + 19 : background * alpha / 255 - shadow;
+                    p[0] = p[1] = p[2] = value;
+                    p[3] = distance <= 0 ? 255 : alpha;
+                }
+                check(renderer->updateTexture(source.get(), pixels.data(), 256, render::PixelFormat::Rgba8888),
+                      "button shadow upload");
+                renderer->clear({0,0,1,1}); painted.render(*renderer);
+                for (int x = 41; x <= 48; ++x) {
+                    auto fringe = read(x+offset,32);
+                    check(std::abs(int(fringe[0])-background*alpha/510) <= 8
+                          && std::abs(int(fringe[2])-int(fringe[0])-(255-alpha/2)) <= 2,
+                          "soft button shadow does not create an opaque ring");
+                }
+                auto fill = read(30+offset,32);
+                check(fill[0] == background+19 && fill[2] == background+19, "moving button keeps its opaque fill");
+            }
             // Regression from the live settings window: distant text, a slider
             // and nonmatching edges must not cast stripes across flat regions.
             for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {

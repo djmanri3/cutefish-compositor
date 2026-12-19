@@ -10,32 +10,52 @@ vec3 crystalColor(vec4 texel) {
     return crystalRgb(texel) / max(mix(1.0, texel.a, uHasAlpha), 0.0001);
 }
 
-float crystalDifference(vec4 center, vec2 uv) {
+vec4 crystalFetch(vec2 uv) {
     vec2 lo = uCrystalBounds.xy + uCrystalTexel * 0.5;
     vec2 hi = max(lo, uCrystalBounds.xy + uCrystalBounds.zw - uCrystalTexel * 0.5);
-    vec4 sampleColor = texture2D(uTexture, clamp(uv, lo, hi));
-    // Compare alpha as well as straight RGB. A uniform translucent background
-    // is eligible, while an alpha boundary is protected like a colour contour.
-    vec3 delta = abs(center.rgb - crystalColor(sampleColor));
-    float alphaDifference = abs(center.a - mix(1.0, sampleColor.a, uHasAlpha));
-    return max(max(max(delta.r, delta.g), delta.b), alphaDifference);
+    vec4 raw = texture2D(uTexture, clamp(uv, lo, hi));
+    return vec4(crystalRgb(raw), mix(1.0, raw.a, uHasAlpha));
 }
 
-vec2 crystalSeed(vec4 center, vec2 uv, float tolerance) {
+float crystalDistance(vec4 a, vec4 b) {
+    vec4 d = abs(a - b);
+    return max(max(d.r, d.g), max(d.b, d.a));
+}
+
+vec4 crystalStraight(vec4 premultiplied) {
+    return vec4(premultiplied.rgb / max(premultiplied.a, 0.0001), premultiplied.a);
+}
+
+float crystalDifference(vec4 center, vec2 uv) {
+    return crystalDistance(center, crystalStraight(crystalFetch(uv)));
+}
+
+vec4 crystalSeed(vec4 center, vec2 uv, float tolerance) {
     // Fixed surface-space seeds: confidence cannot change when a distant glyph
     // crosses a moving ray. Validate each seed's neighbourhood as well as hue.
-    float difference = crystalDifference(center, uv);
-    if (difference >= tolerance) return vec2(0.0);
+    vec4 seed = crystalStraight(crystalFetch(uv));
+    float difference = crystalDistance(center, seed);
+    // Drawing a control over translucent window chrome raises its alpha.
+    // Even a small increase is distinct from a shade change within a panel.
+    if (difference >= 0.04 || center.a > seed.a + 0.0012) return vec4(0.0);
     difference = max(difference, crystalDifference(center, uv + vec2(2.0, 0.0) * uCrystalTexel));
     difference = max(difference, crystalDifference(center, uv - vec2(2.0, 0.0) * uCrystalTexel));
     difference = max(difference, crystalDifference(center, uv + vec2(0.0, 2.0) * uCrystalTexel));
     difference = max(difference, crystalDifference(center, uv - vec2(0.0, 2.0) * uCrystalTexel));
-    return vec2(1.0 - smoothstep(tolerance * 0.5, tolerance, difference),
-                1.0 - smoothstep(0.0004, 0.0012, difference));
+    // xy: broad and exact support. zw: shallow shadows and one-level panels,
+    // both requiring additional local continuity checks before use.
+    // A native translucent surface can have constant alpha below one.
+    // Require matching alpha, not opacity, to avoid rejecting the entire shadow.
+    vec3 lift = center.rgb - seed.rgb;
+    bool raised = max(max(lift.r, lift.g), lift.b) > 0.0012;
+    float soft = (abs(seed.a - center.a) < 0.0012 && !raised)
+        ? 1.0 - smoothstep(0.026, 0.040, difference) : 0.0;
+    return vec4(1.0 - smoothstep(tolerance * 0.5, tolerance, difference),
+                1.0 - smoothstep(0.0004, 0.0012, difference), soft, difference <= 0.0041 ? 1.0 : 0.0);
 }
 
-vec2 crystalEdge(vec4 center, vec2 start, vec2 end, float tolerance) {
-    vec2 support = vec2(0.0);
+vec4 crystalEdge(vec4 center, vec2 start, vec2 end, float tolerance) {
+    vec4 support = vec4(0.0);
     for (int i = 0; i < 3; ++i) {
         support = max(support, crystalSeed(center, mix(start, end, 0.2 + float(i) * 0.3), tolerance));
         if (support.y >= 0.999) break;
@@ -79,6 +99,20 @@ float crystalImageDensity(vec4 center, float r) {
     return count / 8.0;
 }
 
+// Accumulate support from the samples already needed by the contour mask.
+// Rounding a soft shadow to 8 bits can reverse a gradient by one level. A
+// single broken ray must not leave opaque dots between neighbouring controls.
+void crystalNeighbour(vec4 center, vec2 offset, inout float difference,
+                      inout float support, inout float variation) {
+    vec4 sampleColor = crystalStraight(crystalFetch(vTexCoord + offset * uCrystalTexel));
+    float d = crystalDistance(center, sampleColor);
+    difference = max(difference, d);
+    float close = (1.0 - smoothstep(0.009, 0.018, d))
+                * (1.0 - smoothstep(0.0004, 0.0012, abs(center.a - sampleColor.a)));
+    support += close;
+    variation = max(variation, close * smoothstep(0.0012, 0.0035, d));
+}
+
 float crystalBackgroundMask(vec4 texel) {
     // Transparent padding is not evidence of a background. Preserve the native
     // premultiplied relationship: shade() scales RGB and original alpha together.
@@ -101,6 +135,7 @@ float crystalBackgroundMask(vec4 texel) {
     // low-contrast antialiasing and coloured subpixel fringes. Erode the mask
     // before feathering; never filter/blur the client colour or its alpha.
     float local = 1.0;
+    float neighbourhood = 1.0, variation = 0.0;
     float radius = mix(1.0, 2.0, uCrystalDetection.y);
     float detailLimit = mix(0.035, 0.0015, uCrystalDetection.y);
     detailLimit *= mix(0.7, 1.4, uCrystalDetection.x);
@@ -108,14 +143,17 @@ float crystalBackgroundMask(vec4 texel) {
         float difference = 0.0;
         float r = ring == 0 ? 1.0 : radius;
         if (ring == 2) r += mix(0.0, 3.0, uCrystalSmoothing);
-        difference = max(difference, crystalDifference(center, vTexCoord + vec2(r, 0.0) * uCrystalTexel));
-        difference = max(difference, crystalDifference(center, vTexCoord - vec2(r, 0.0) * uCrystalTexel));
-        difference = max(difference, crystalDifference(center, vTexCoord + vec2(0.0, r) * uCrystalTexel));
-        difference = max(difference, crystalDifference(center, vTexCoord - vec2(0.0, r) * uCrystalTexel));
-        difference = max(difference, crystalDifference(center, vTexCoord + vec2(r, r) * uCrystalTexel));
-        difference = max(difference, crystalDifference(center, vTexCoord - vec2(r, r) * uCrystalTexel));
-        difference = max(difference, crystalDifference(center, vTexCoord + vec2(r, -r) * uCrystalTexel));
-        difference = max(difference, crystalDifference(center, vTexCoord + vec2(-r, r) * uCrystalTexel));
+        float support = 0.0;
+        crystalNeighbour(center, vec2( r, 0.0), difference, support, variation);
+        crystalNeighbour(center, vec2(-r, 0.0), difference, support, variation);
+        crystalNeighbour(center, vec2(0.0,  r), difference, support, variation);
+        crystalNeighbour(center, vec2(0.0, -r), difference, support, variation);
+        crystalNeighbour(center, vec2( r,  r), difference, support, variation);
+        crystalNeighbour(center, vec2(-r, -r), difference, support, variation);
+        crystalNeighbour(center, vec2( r, -r), difference, support, variation);
+        crystalNeighbour(center, vec2(-r,  r), difference, support, variation);
+        if (ring < 2)
+            neighbourhood = min(neighbourhood, smoothstep(2.5, 4.0, support));
         float uniformity = 1.0 - smoothstep(detailLimit * mix(0.95, 0.25, uCrystalSmoothing),
                                             detailLimit, difference);
         // Feather only on the background side of the fully protected contour.
@@ -134,19 +172,29 @@ float crystalBackgroundMask(vec4 texel) {
     // must support the colour; an isolated flat icon supplies no such evidence.
     // All pixels of the same colour see the same evidence, so lines of text
     // cannot cast opaque horizontal/vertical bands across unrelated background.
-    vec2 left = crystalEdge(center, vec2(lo.x, lo.y), vec2(lo.x, hi.y), continuity);
-    vec2 bottom = crystalEdge(center, vec2(lo.x, hi.y), vec2(hi.x, hi.y), continuity);
-    vec2 connected = min(left, bottom);
+    vec4 left = crystalEdge(center, vec2(lo.x, lo.y), vec2(lo.x, hi.y), continuity);
+    vec4 bottom = crystalEdge(center, vec2(lo.x, hi.y), vec2(hi.x, hi.y), continuity);
+    vec4 connected = min(left, bottom);
     if (connected.x < 0.999 || (local < 0.999 && connected.y < 0.999)) {
-        vec2 right = crystalEdge(center, vec2(hi.x, lo.y), vec2(hi.x, hi.y), continuity);
+        vec4 right = crystalEdge(center, vec2(hi.x, lo.y), vec2(hi.x, hi.y), continuity);
         connected = max(connected, min(max(left, bottom), right));
         if (connected.x < 0.999 || (local < 0.999 && connected.y < 0.999)) {
-            vec2 top = crystalEdge(center, vec2(lo.x, lo.y), vec2(hi.x, lo.y), continuity);
+            vec4 top = crystalEdge(center, vec2(lo.x, lo.y), vec2(hi.x, lo.y), continuity);
             connected = max(connected, min(max(max(left, bottom), right), top));
         }
     }
     float confidence = mix(1.0, connected.x, uCrystalDetection.z);
-    if (confidence <= 0.0) return 0.0;
+    if (confidence <= 0.0 && connected.z <= 0.0) return 0.0;
+    // The shallow trough between a control's highlights can be as close
+    // to the border colour as a real panel. Only extend a brighter shade
+    // to a contour when it leads to a flat patch, not just a thin band.
+    if (connected.z <= 0.0 && local < 0.999) {
+        if (connected.w < 0.999 || crystalOpenBackground(center) < 0.999)
+            return 0.0;
+        return neutral * boundary * confidence;
+    }
+    if (connected.w >= 0.999 && neighbourhood >= 0.999 && variation > 0.999)
+        return neutral * boundary;
     if (local < 0.999 && connected.y > 0.0) {
         // Do not retain a collar of the original opaque background around every
         // glyph/control. Exact uniform background colours can reach its contour;
@@ -159,23 +207,10 @@ float crystalBackgroundMask(vec4 texel) {
             uniformRegion = max(uniformRegion, crystalOpenBackground(center));
         local = max(local, connected.y * mix(1.0, uniformRegion, uCrystalDetection.z));
     }
-    return neutral * local * boundary * confidence;
-}
-
-vec4 crystalFetch(vec2 uv) {
-    vec2 lo = uCrystalBounds.xy + uCrystalTexel * 0.5;
-    vec2 hi = max(lo, uCrystalBounds.xy + uCrystalBounds.zw - uCrystalTexel * 0.5);
-    vec4 raw = texture2D(uTexture, clamp(uv, lo, hi));
-    return vec4(crystalRgb(raw), mix(1.0, raw.a, uHasAlpha));
-}
-
-float crystalDistance(vec4 a, vec4 b) {
-    vec4 d = abs(a - b);
-    return max(max(d.r, d.g), max(d.b, d.a));
-}
-
-vec4 crystalStraight(vec4 premultiplied) {
-    return vec4(premultiplied.rgb / max(premultiplied.a, 0.0001), premultiplied.a);
+    // Two edges must support the shade, and both inner rings must have
+    // spatial support. Only a one-level panel can be completely flat here.
+    float soft = neighbourhood * max(connected.w * (1.0 - connected.y), connected.z * variation);
+    return neutral * boundary * max(local * confidence, soft);
 }
 
 void crystalExtrema(vec4 sampleColor, inout vec4 low, inout vec4 high, inout vec2 counts) {
