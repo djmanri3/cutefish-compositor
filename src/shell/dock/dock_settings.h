@@ -56,6 +56,8 @@ public:
     void setGlassTint(double tint);
     bool minimizedArea() const { return m_minimizedArea; }
     void setMinimizedArea(bool enabled);
+    bool allScreens() const { return m_allScreens; }
+    void setAllScreens(bool enabled);
     // 0 for none.
     int magnifiedIconSize() const { return m_magnifiedIconSize; }
     bool magnification() const { return m_magnifiedIconSize > 0; }
@@ -68,6 +70,7 @@ public:
     base::Signal<> styleChanged;
     base::Signal<> glassTintChanged;
     base::Signal<> minimizedAreaChanged;
+    base::Signal<> allScreensChanged;
     base::Signal<> magnifiedIconSizeChanged;
 
 private:
@@ -79,6 +82,7 @@ private:
         int edgeMargins = 10;
         double glassTint = 0.5;
         bool minimizedArea = true;
+        bool allScreens = false;
         int magnifiedIconSize = 0;
     };
 
@@ -94,6 +98,7 @@ private:
     int m_edgeMargins = 10;
     double m_glassTint = 0.5;
     bool m_minimizedArea = true;
+    bool m_allScreens = false;
     int m_magnifiedIconSize = 0;
     base::Timer m_iconSizeSave;
     base::Timer m_magnifiedIconSizeSave;

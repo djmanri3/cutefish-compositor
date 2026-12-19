@@ -361,6 +361,9 @@ TEST_F(DockTest, ServesOrgCutefishDock)
     ASSERT_TRUE(dock->registerService());
 
     test::DBusTestClient settings;
+    EXPECT_FALSE(dock->settings().allScreens());
+    settings.call("org.cutefish.Dock", "/Dock", "org.cutefish.Dock", "setAllScreens", true);
+    EXPECT_TRUE(dock->settings().allScreens());
     settings.call("org.cutefish.Dock", "/Dock", "org.cutefish.Dock", "setDirection", int32_t(0));
     settings.call("org.cutefish.Dock", "/Dock", "org.cutefish.Dock", "setGlassTint", 3.0);
     EXPECT_EQ(dock->settings().direction(), shell::DockSettings::Left);
@@ -371,6 +374,7 @@ TEST_F(DockTest, ServesOrgCutefishDock)
 
     shell::waitForFileThread();
     base::Settings saved(directory.filePath("shell.conf"));
+    EXPECT_TRUE(saved.boolValue("Dock/AllScreens", false));
     EXPECT_EQ(saved.intValue("Dock/Direction", -1), 0);
     EXPECT_EQ(saved.doubleValue("Dock/GlassTint"), 1.0);
 }

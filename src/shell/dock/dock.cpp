@@ -60,6 +60,8 @@ bool Dock::registerService()
                       dbus::ArgumentNames{{"tint"}, {}});
     object->addMethod("setMinimizedArea", [this](bool enabled) { m_settings.setMinimizedArea(enabled); },
                       dbus::ArgumentNames{{"enabled"}, {}});
+    object->addMethod("setAllScreens", [this](bool enabled) { m_settings.setAllScreens(enabled); },
+                      dbus::ArgumentNames{{"enabled"}, {}});
     object->addMethod("setMagnifiedIconSize", [this](int32_t size) { m_settings.setMagnifiedIconSize(size); },
                       dbus::ArgumentNames{{"size"}, {}});
     if (!object->publish() || !m_bus->requestName("org.cutefish.Dock", dbus::Connection::DoNotQueue)) {

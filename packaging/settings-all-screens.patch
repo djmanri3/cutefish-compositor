@@ -1,0 +1,101 @@
+diff --git a/po/cutefish-settings.pot b/po/cutefish-settings.pot
+index a5fcbcc..7ce63c2 100644
+--- a/po/cutefish-settings.pot
++++ b/po/cutefish-settings.pot
+@@ -2878,3 +2878,7 @@ msgstr ""
+ #: src/window/sidebar.cpp
+ msgid "No results"
+ msgstr ""
++
++#: src/pages/dock/dockpage.cpp
++msgid "Show Dock on all screens"
++msgstr ""
+diff --git a/po/es.po b/po/es.po
+index b01b481..0eef942 100644
+--- a/po/es.po
++++ b/po/es.po
+@@ -2877,3 +2877,7 @@ msgstr "Configuración"
+ #: src/window/sidebar.cpp
+ msgid "No results"
+ msgstr "No hay resultados"
++
++#: src/pages/dock/dockpage.cpp
++msgid "Show Dock on all screens"
++msgstr "Mostrar el Dock en todas las pantallas"
+diff --git a/src/pages/dock/dockpage.cpp b/src/pages/dock/dockpage.cpp
+index 33c3f3d..7da2cdc 100644
+--- a/src/pages/dock/dockpage.cpp
++++ b/src/pages/dock/dockpage.cpp
+@@ -204,6 +204,12 @@ public:
+         area->setChecked(m_settings.minimizedArea());
+         area->onToggled = [this](bool checked) { m_settings.setMinimizedArea(checked); };
+
++        SwitchRow* screens = sliders->addChild<SwitchRow>(tr("Show Dock on all screens"));
++        screens->setName("dock:allScreens");
++        screens->setMinimumRowHeight(kTallRowHeight);
++        screens->setChecked(m_settings.allScreens());
++        screens->onToggled = [this](bool checked) { m_settings.setAllScreens(checked); };
++
+         Section* desktop = content()->addChild<Section>(tr("Desktop"));
+         Card* corners = desktop->addChild<Card>(Card::Style::List);
+         NavigationItem* hotCorners = corners->addChild<NavigationItem>(tr("Hot Corners"));
+diff --git a/src/pages/dock/docksettings.cpp b/src/pages/dock/docksettings.cpp
+index 71261fa..de3f79b 100644
+--- a/src/pages/dock/docksettings.cpp
++++ b/src/pages/dock/docksettings.cpp
+@@ -23,6 +23,7 @@ DockSettings::DockSettings()
+     m_style = shell.intValue("Dock/Style", 0) == 1 ? 1 : 0;
+     m_glassTint = std::clamp(shell.doubleValue("Dock/GlassTint", 0.5), 0.0, 1.0);
+     m_minimizedArea = shell.boolValue("Dock/MinimizedArea", true);
++    m_allScreens = shell.boolValue("Dock/AllScreens", false);
+     m_magnifiedIconSize = int(shell.intValue("Dock/MagnifiedIconSize", 0));
+ }
+
+@@ -77,6 +78,14 @@ void DockSettings::setMinimizedArea(bool enabled)
+     m_minimizedArea = enabled;
+ }
+
++void DockSettings::setAllScreens(bool enabled)
++{
++    if (enabled == m_allScreens)
++        return;
++    m_dock.send("setAllScreens", enabled);
++    m_allScreens = enabled;
++}
++
+ void DockSettings::setMagnifiedIconSize(int size)
+ {
+     if (size == m_magnifiedIconSize)
+diff --git a/src/pages/dock/docksettings.h b/src/pages/dock/docksettings.h
+index 2085ca1..2609c1f 100644
+--- a/src/pages/dock/docksettings.h
++++ b/src/pages/dock/docksettings.h
+@@ -34,6 +34,8 @@ public:
+
+     bool minimizedArea() const { return m_minimizedArea; }
+     void setMinimizedArea(bool enabled);
++    bool allScreens() const { return m_allScreens; }
++    void setAllScreens(bool enabled);
+
+     // 0 is off.
+     int magnifiedIconSize() const { return m_magnifiedIconSize; }
+@@ -47,6 +49,7 @@ private:
+     int m_style = 0;
+     double m_glassTint = 0.5;
+     bool m_minimizedArea = true;
++    bool m_allScreens = false;
+     int m_magnifiedIconSize = 0;
+ };
+
+diff --git a/tests/scenarios/dock_test.cpp b/tests/scenarios/dock_test.cpp
+index 5e0fcce..6f4d008 100644
+--- a/tests/scenarios/dock_test.cpp
++++ b/tests/scenarios/dock_test.cpp
+@@ -44,6 +44,7 @@ TEST(DockPage, HasEveryControl)
+     EXPECT_TRUE(driver.shows("dock:displayMode"));
+     EXPECT_TRUE(driver.shows("dock:hotcorners"));
+     EXPECT_TRUE(driver.shows("dock:minimizedArea"));
++    EXPECT_TRUE(driver.shows("dock:allScreens"));
+ }
+
+ TEST(DockPage, MagnificationIsOneSliderThatIsOffAtItsLeftEnd)

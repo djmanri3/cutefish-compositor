@@ -28,6 +28,8 @@
 #include "scene/node.h"
 #include "scene/scene.h"
 #include "scene/surface_node.h"
+#include "shell/dock/dock.h"
+#include "shell/dock/dock_window.h"
 #include "shell/shell.h"
 #include "shell/shell_drag.h"
 #include "shell/shell_host.h"
@@ -35,6 +37,7 @@
 #include "shell/shell_window.h"
 #include "shell/window_renderer.h"
 #include "shm_test_util.h"
+#include "temporary_directory.h"
 #include "ui/embedded_window.h"
 #include "ui/frame_client.h"
 #include "ui/painter.h"
@@ -663,6 +666,86 @@ protected:
         ASSERT_TRUE(displays.installApplied({"instance", 1, ++revision, {}, logical, placements}));
     }
 };
+
+TEST_F(MultiOutputShellTest, SingleDockFollowsDeliberateBottomEdgeGestures)
+{
+    test::TemporaryDirectory directory;
+    directory.write("shell.conf", "[Dock]\nPinned=\n");
+    auto model = std::make_unique<shell::Dock>(nullptr, shell->tasks(), shell->launcher(),
+                                                directory.filePath("shell.conf"));
+    auto *dock = shell->addComponent(std::make_unique<shell::DockWindow>(shell.get(), std::move(model)));
+    ASSERT_TRUE(test::runUntil([&] { return dock->dock().settings().isReady(); }));
+    auto move = [&](double x, double y) { manager.onPointerMotion(at(1), {x, y}); };
+    auto shake = [&] {
+        move(1300, 599);
+        move(1380, 599);
+        move(1300, 599);
+    };
+    move(1200, 599);
+    move(1400, 599);
+    move(1390, 599);
+    move(1300, 500);
+    EXPECT_EQ(kOutput, dock->output()->bounds);
+    shake();
+    frame();
+    EXPECT_EQ(kSecondary, dock->output()->bounds);
+    EXPECT_EQ(kOutput, manager.workAreaForOutput(kOutput));
+    EXPECT_LT(manager.workAreaForOutput(kSecondary).bottom(), kSecondary.bottom());
+    apply(true, 2);
+    EXPECT_EQ(2.0, dock->window()->scale());
+    move(300, 799);
+    move(300, 774);
+    move(300, 799);
+    EXPECT_EQ(kOutput, dock->output()->bounds);
+    EXPECT_EQ(kSecondary, manager.workAreaForOutput(kSecondary));
+    dock->dock().settings().setAllScreens(true);
+    shake();
+    EXPECT_EQ(kOutput, dock->output()->bounds);
+    dock->dock().settings().setAllScreens(false);
+    shake();
+    EXPECT_EQ(kSecondary, dock->output()->bounds);
+    apply(false, 1);
+    apply(true, 1);
+    EXPECT_EQ(kOutput, dock->output()->bounds);
+    shell.reset();
+}
+
+TEST_F(MultiOutputShellTest, DockTracksLogicalOutputsAndReleasesSecondarySpace)
+{
+    test::TemporaryDirectory directory;
+    directory.write("shell.conf", "[Dock]\nAllScreens=true\nPinned=\n");
+    auto model = std::make_unique<shell::Dock>(nullptr, shell->tasks(), shell->launcher(),
+                                                directory.filePath("shell.conf"));
+    auto *dock = shell->addComponent(std::make_unique<shell::DockWindow>(shell.get(), std::move(model)));
+    ASSERT_TRUE(test::runUntil([&] { return dock->dock().settings().isReady(); }));
+    const auto count = [&] {
+        frame();
+        return std::count_if(manager.windows().begin(), manager.windows().end(), [](wm::Window *window) {
+            return window->role() == wm::WindowRole::Dock && !window->isPopup();
+        });
+    };
+    auto &settings = dock->dock().settings();
+    EXPECT_EQ(2, count());
+    EXPECT_LT(manager.workAreaForOutput(kSecondary).bottom(), kSecondary.bottom());
+    settings.setAllScreens(false);
+    EXPECT_EQ(1, count());
+    EXPECT_EQ(kSecondary, manager.workAreaForOutput(kSecondary));
+    EXPECT_LT(manager.workAreaForOutput(kOutput).bottom(), kOutput.bottom());
+    settings.setAllScreens(true);
+    apply(true, 2);
+    EXPECT_EQ(2, count());
+    settings.setDirection(shell::DockSettings::Left);
+    EXPECT_GT(manager.workAreaForOutput(kSecondary).left(), kSecondary.left());
+    apply(false, 1);
+    EXPECT_EQ(1, count());
+    apply(true, 1);
+    EXPECT_EQ(2, count());
+    settings.setVisibility(shell::DockSettings::AlwaysHide);
+    EXPECT_EQ(kSecondary, manager.workAreaForOutput(kSecondary));
+    settings.setAllScreens(false);
+    EXPECT_EQ(1, count());
+    shell.reset();
+}
 
 TEST_F(MultiOutputShellTest, AWindowTakesItsOutputsScaleAndOutlivesTheOutput)
 {

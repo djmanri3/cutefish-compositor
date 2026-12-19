@@ -269,7 +269,7 @@ void DockWindow::popupMenu(DockIcon *icon, std::unique_ptr<ui::Menu> menu)
                      centre);
     m_menu->setArrowSize(kMenuArrowWidth, kMenuArrowLength);
     m_menu->setContinuousCorners(true);
-    if (const Shell::Output *output = m_shell->output({})) {
+    if (const Shell::Output *output = this->output()) {
         base::Rect area = m_shell->workArea(*output);
         area.translate(-m_windowRect.x(), -m_windowRect.y());
         m_menu->setAvailableGeometry(

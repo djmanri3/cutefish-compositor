@@ -1,0 +1,8 @@
+Package: cutefish-settings
+Version: 1.0~git20261129152409.e0ce505-1+ci20261129171749+dock1
+Depends: power-profiles-daemon, cutefish-toolkit (>= 1.0~git20261129143701.9cb9896), cutefish-framework (>= 1.0~git20261129151902.c738f9b), cutefish-wallpapers, libc6 (>= 2.38), libcrypt1 (>= 1:4.1.0), libexpat1 (>= 2.0.1), libfontconfig1 (>= 2.12.6), libgcc-s1 (>= 3.0), libicu76 (>= 76.1-1~), libstdc++6 (>= 14), libxcursor1 (>> 1.1.2), libxkbcommon0 (>= 0.8.0), cutefish-compositor (>= 1.0-1+crystalglass.22)
+Section: x11
+Priority: optional
+Maintainer: Local Cutefish maintenance <maintainers@localhost>
+Homepage: https://github.com/cutefishos/settings
+Description: Cutefish Settings with multi-display Dock preferences

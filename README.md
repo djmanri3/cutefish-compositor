@@ -188,6 +188,20 @@ gdbus call --session --dest org.cutefish.CrystalGlass \
   '{"transparency":25,"blur":25,"backgroundOnly":true}'
 ```
 
+### Dock en varias pantallas
+
+En **Ajustes → Dock y escritorio → Mostrar el Dock en todas las pantallas**
+puedes elegir entre un Dock por pantalla o uno solo. El interruptor requiere
+el paquete complementario de Ajustes que genera `packaging/build-settings.sh`.
+La preferencia se guarda en `shell.conf`, en la clave `AllScreens` de la sección
+`[Dock]`, y está desactivada de forma predeterminada.
+
+Con un único Dock en la parte inferior, lleva el puntero al borde inferior de
+otra pantalla y muévelo rápidamente de lado a lado. También puedes tocar el
+borde, subir unos 20 píxeles y volver a bajarlo en menos de 650 ms. Repite el
+gesto para traer el Dock de vuelta. La pantalla principal del sistema se
+mantiene y el Dock vuelve a ella si desconectas la pantalla de destino.
+
 ### Imagen Webtop y paquetes Debian
 
 `Dockerfile.webtop` construye la imagen por etapas desde

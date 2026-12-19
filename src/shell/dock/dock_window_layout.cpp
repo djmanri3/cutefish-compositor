@@ -113,7 +113,7 @@ void DockWindow::updateMetrics(bool animate)
 {
     const DockSettings &settings = m_dock->settings();
     const DockModel &applications = m_dock->applications();
-    const Shell::Output *output = m_shell->output({});
+    const Shell::Output *output = this->output();
     const bool bottom = settings.direction() == DockSettings::Bottom;
     const int itemCount = applications.count() + (m_drop.gap ? 1 : 0) + 1 + m_dock->minimizedWindows().count();
     const int bound = output ? (bottom ? output->bounds.width() : m_shell->workArea(*output).height()) : 0;
@@ -152,7 +152,7 @@ void DockWindow::resize(bool animate)
     updateMetrics(animate);
     const DockSettings &settings = m_dock->settings();
     m_magnifier.setEnabled(settings.magnification());
-    const Shell::Output *output = m_shell->output({});
+    const Shell::Output *output = this->output();
     if (output)
         m_window->setOutput(output->name);
     m_window->setEdgeReach(settings.magnification() ? windowAcross(restWindowThickness()) : 0);
@@ -464,7 +464,7 @@ void DockWindow::announceGeometry()
 {
     // The size taken for a drop gap lasts only as long as the drag, and what
     // lays itself out around the dock may be the drag's source.
-    if (m_drop.gap || m_announcedGeometry == primaryGeometry())
+    if (m_outputIndex != 0 || m_drop.gap || m_announcedGeometry == primaryGeometry())
         return;
     m_announcedGeometry = primaryGeometry();
     m_dock->notifyPrimaryGeometryChanged();
@@ -536,6 +536,10 @@ void DockWindow::updateMinimizeTargets()
         const TaskWindow *window = windows.window(id);
         if (!window || !window->isTaskListWindow())
             continue;
+        if (!ownsTarget(window->geometry)) {
+            m_sentTargets.erase(id);
+            continue;
+        }
         base::Rect target;
         if (!area) {
             const std::string application = m_dock->applications().appIdForWindow(id);

@@ -204,8 +204,15 @@ void DockWindow::callLaunchpad(base::dbus::Connection *bus, const char *method)
 }
 
 DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
+    : DockWindow(shell, std::move(dock), 0)
+{
+    syncOutputs();
+}
+
+DockWindow::DockWindow(Shell *shell, std::shared_ptr<Dock> dock, size_t outputIndex)
     : m_shell(shell)
     , m_dock(std::move(dock))
+    , m_outputIndex(outputIndex)
     , m_raiseTimer(core::mainLoop())
     , m_reorderTimer(core::mainLoop())
     , m_tooltipHide(core::mainLoop())
@@ -280,15 +287,21 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
     }));
 
     DockModel &applications = m_dock->applications();
-    base::dbus::Connection *bus = m_shell->bus();
-    applications.hideLaunchpad = [bus] { callLaunchpad(bus, "hide"); };
-    applications.toggleLaunchpad = [bus] { callLaunchpad(bus, "toggle"); };
-    applications.launched = [this](const std::string &id) {
-        if (DockIcon *icon = applicationIcon(id))
-            icon->bounce();
-    };
-    m_dock->minimizedWindows().hideLaunchpad = [bus] { callLaunchpad(bus, "hide"); };
-    m_dock->primaryGeometry = [this] { return m_announcedGeometry; };
+    if (m_outputIndex == 0) {
+        base::dbus::Connection *bus = m_shell->bus();
+        applications.hideLaunchpad = [bus] { callLaunchpad(bus, "hide"); };
+        applications.toggleLaunchpad = [bus] { callLaunchpad(bus, "toggle"); };
+        applications.launched = [this](const std::string &id) {
+            if (DockIcon *icon = applicationIcon(id))
+                icon->bounce();
+            for (const auto &peer : m_peers) {
+                if (DockIcon *icon = peer->applicationIcon(id))
+                    icon->bounce();
+            }
+        };
+        m_dock->minimizedWindows().hideLaunchpad = [bus] { callLaunchpad(bus, "hide"); };
+        m_dock->primaryGeometry = [this] { return m_announcedGeometry; };
+    }
 
     const auto changed = [this] {
         rebuild();
@@ -323,6 +336,8 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
         m_strutSettle.start();
     }));
     m_subscriptions.push_back(settings.directionChanged.connect([this] {
+        m_bottomGesture.reset();
+        m_singleOutput.clear();
         hideTooltip();
         resize(false);
     }));
@@ -343,15 +358,22 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
     }));
     m_subscriptions.push_back(m_dock->trash().emptyChanged.connect([this] { rebuild(); }));
     m_subscriptions.push_back(ui::Application::instance()->languageChanged.connect([this] { retranslate(); }));
-    m_subscriptions.push_back(m_shell->outputsChanged.connect([this] { resize(false); }));
+    if (m_outputIndex == 0) {
+        m_subscriptions.push_back(m_shell->windowManager()->pointerMoved.connect(
+                [this](const base::PointF &location) { trackBottomGesture(location); }));
+        m_subscriptions.push_back(m_shell->outputsChanged.connect([this] { syncOutputs(); }));
+        m_subscriptions.push_back(settings.allScreensChanged.connect([this] { syncOutputs(); }));
+    }
     m_subscriptions.push_back(m_shell->windowManager()->exclusiveZonesChanged.connect([this] {
         if (windowRect(windowThickness()) != m_windowRect)
             resize(false);
     }));
 
-    m_shell->windowManager()->setApplicationQuit([this](wm::Window *window) {
-        return m_dock->running().quit(m_shell->tasks().applicationOf(window->id()));
-    });
+    if (m_outputIndex == 0) {
+        m_shell->windowManager()->setApplicationQuit([this](wm::Window *window) {
+            return m_dock->running().quit(m_shell->tasks().applicationOf(window->id()));
+        });
+    }
 
     TaskWindows &windows = m_shell->taskWindows();
     m_subscriptions.push_back(windows.windowAdded.connect([this](uint64_t) {
@@ -365,6 +387,9 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
         m_sentTargets.erase(id);
     }));
     m_subscriptions.push_back(windows.minimizeLanded.connect([this](uint64_t id) {
+        const auto *task = m_shell->taskWindows().window(id);
+        if (!task || !ownsTarget(task->geometry))
+            return;
         // The model reveals the thumbnail; the window manager stops drawing
         // the window once a frame with it is composed.
         if (std::find(m_landed.begin(), m_landed.end(), id) == m_landed.end())
@@ -384,10 +409,15 @@ DockWindow::DockWindow(Shell *shell, std::unique_ptr<Dock> dock)
 DockWindow::~DockWindow()
 {
     *m_alive = false;
-    m_shell->windowManager()->setApplicationQuit({});
     m_subscriptions.clear();
+    if (m_outputIndex == 0) {
+        m_peers.clear();
+        m_shell->windowManager()->setApplicationQuit({});
+        m_dock->primaryGeometry = nullptr;
+        m_dock->applications().launched = nullptr;
+    }
+    handOffLanded();
     m_retired.clear();
-    m_dock->primaryGeometry = nullptr;
     m_menu.reset();
     m_tooltip.reset();
     m_magnificationFrames.reset();
@@ -395,6 +425,91 @@ DockWindow::~DockWindow()
     m_minimized.reset();
     m_window.reset();
     m_dock.reset();
+}
+
+const Shell::Output *DockWindow::output() const
+{
+    if (!m_singleOutput.empty())
+        return m_shell->output(m_singleOutput);
+    const auto &outputs = m_shell->outputs();
+    return m_outputIndex < outputs.size() ? &outputs[m_outputIndex] : nullptr;
+}
+
+bool DockWindow::ownsTarget(const base::Rect &geometry) const
+{
+    if (!m_dock->settings().allScreens())
+        return m_outputIndex == 0;
+    return output() && output() == m_shell->outputAt(geometry.center());
+}
+
+void DockWindow::trackBottomGesture(const base::PointF &location)
+{
+    const DockSettings &settings = m_dock->settings();
+    if (m_shell->outputs().size() < 2 || settings.allScreens() || !settings.isReady()
+        || settings.direction() != DockSettings::Bottom)
+        return;
+
+    input::Seat *seat = m_shell->seat();
+    const base::Point point(int(std::floor(location.x())), int(std::floor(location.y())));
+    const Shell::Output *screen = m_shell->outputAt(point);
+    if (!screen || screen == output() || !screen->bounds.contains(point) || m_menuOpen
+        || seat->pressedButtons() != input::NoButton || seat->drag()->busy()
+        || seat->pointerConstraints()->active()) {
+        m_bottomGesture.reset();
+        return;
+    }
+
+    // Distances are logical pixels. A single pass along the edge never moves the Dock.
+    constexpr double kEdge = 6;
+    constexpr double kStroke = 36;
+    const double gap = screen->bounds.bottom() - location.y();
+    const auto now = std::chrono::steady_clock::now();
+    if (m_bottomGesture && (screen != m_bottomGesture->screen || gap > 40
+                            || now - m_bottomGesture->started > std::chrono::milliseconds(650)))
+        m_bottomGesture.reset();
+    const double x = location.x();
+    if (!m_bottomGesture) {
+        if (gap <= kEdge)
+            m_bottomGesture = BottomGesture{screen, now, x, x};
+        return;
+    }
+
+    // Accept a second downward push or a horizontal sweep and return.
+    auto &gesture = *m_bottomGesture;
+    if (gap >= 18)
+        gesture.lifted = true;
+    if (gap > kEdge)
+        return;
+    const double stroke = gesture.extremeX - gesture.startX;
+    if (!gesture.lifted && !(stroke >= kStroke && x <= gesture.extremeX - kStroke)
+        && !(stroke <= -kStroke && x >= gesture.extremeX + kStroke)) {
+        if (std::abs(x - gesture.startX) > std::abs(stroke))
+            gesture.extremeX = x;
+        return;
+    }
+
+    m_bottomGesture.reset();
+    m_singleOutput = screen->primary ? std::string() : screen->name;
+    hideTooltip();
+    resize(false);
+}
+
+void DockWindow::syncOutputs()
+{
+    m_bottomGesture.reset();
+    if (m_dock->settings().allScreens() || (!m_singleOutput.empty()
+        && (!output() || output()->primary || output()->name != m_singleOutput)))
+        m_singleOutput.clear();
+    const size_t count = m_dock->settings().allScreens() ? m_shell->outputs().size() : 1;
+    while (!m_peers.empty() && m_peers.size() + 1 > count)
+        m_peers.pop_back();
+    resize(false);
+    for (const auto &peer : m_peers)
+        peer->resize(false);
+    while (m_peers.size() + 1 < count) {
+        auto peer = std::unique_ptr<DockWindow>(new DockWindow(m_shell, m_dock, m_peers.size() + 1));
+        m_peers.push_back(std::move(peer));
+    }
 }
 
 double DockWindow::pixelRatio() const
@@ -418,7 +533,7 @@ double DockWindow::cornerRadius() const
 
 base::Rect DockWindow::windowRect(int thickness) const
 {
-    const Shell::Output *output = m_shell->output({});
+    const Shell::Output *output = this->output();
     if (!output)
         return {};
     const base::Rect screen = output->bounds;
@@ -480,7 +595,7 @@ int DockWindow::magnifiedReach() const
 
 int DockWindow::windowAcross(int thickness) const
 {
-    const Shell::Output *output = m_shell->output({});
+    const Shell::Output *output = this->output();
     const int step = output ? deviceStep(output->scale) : 1;
     return (thickness + edgeGap() + step - 1) / step * step;
 }
@@ -699,7 +814,7 @@ void DockWindow::updateGlass()
 void DockWindow::updateStrut()
 {
     const DockSettings &settings = m_dock->settings();
-    const Shell::Output *output = m_shell->output({});
+    const Shell::Output *output = this->output();
     if (!output)
         return;
     const int thickness = m_metrics.thickness() + edgeGap() + 1;

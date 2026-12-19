@@ -5,6 +5,7 @@
 #ifndef CUTEFISH_SHELL_DOCK_DOCK_WINDOW_H_
 #define CUTEFISH_SHELL_DOCK_DOCK_WINDOW_H_
 
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -56,6 +57,7 @@ public:
     DockWindow(Shell *shell, std::unique_ptr<Dock> dock);
     ~DockWindow() override;
 
+    const Shell::Output *output() const;
     Dock &dock() { return *m_dock; }
     ShellWindow *window() const { return m_window.get(); }
     // In the window's coordinates, without magnification.
@@ -101,6 +103,11 @@ public:
     void hideTooltip();
 
 private:
+    DockWindow(Shell *shell, std::shared_ptr<Dock> dock, size_t outputIndex);
+    void syncOutputs();
+    void trackBottomGesture(const base::PointF &location);
+    bool ownsTarget(const base::Rect &geometry) const;
+
     class MagnificationFrames;
     class Panel;
 
@@ -205,7 +212,19 @@ private:
     void popupMenu(DockIcon *icon, std::unique_ptr<ui::Menu> menu);
 
     Shell *m_shell;
-    std::unique_ptr<Dock> m_dock;
+    std::shared_ptr<Dock> m_dock;
+    // Shell orders logical outputs primary first. Only the primary owns peers.
+    const size_t m_outputIndex;
+    std::string m_singleOutput;
+    struct BottomGesture {
+        const Shell::Output *screen;
+        std::chrono::steady_clock::time_point started;
+        double startX;
+        double extremeX;
+        bool lifted = false;
+    };
+    std::optional<BottomGesture> m_bottomGesture;
+    std::vector<std::unique_ptr<DockWindow>> m_peers;
     std::unique_ptr<ShellWindow> m_window;
     ui::View *m_panel = nullptr;
     std::unique_ptr<DockPresentation> m_applications;
