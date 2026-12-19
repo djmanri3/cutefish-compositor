@@ -192,7 +192,7 @@ void Cursor::setHeld(bool held)
         return;
     m_held = held;
     // The sink needs the position before the image, so it shows on the right output first.
-    if (!held && m_sink)
+    if (!held && m_sink && !m_softwareCursor && m_node->wantsDisplay())
         m_sink->moveCursor(m_seat.cursorPosition());
     updatePresentation();
     onCursorPositionChanged();
@@ -220,6 +220,15 @@ void Cursor::paintForCapture(render::Renderer &renderer) const
                 texture.get(),
                 base::RectF(m_seat.cursorPosition() - base::PointF(frame->hotspot) / m_node->density(),
                             base::SizeF(image.size()) / m_node->density()));
+}
+
+void Cursor::setSoftwareCursor(bool enabled)
+{
+    if (m_softwareCursor == enabled)
+        return;
+    m_softwareCursor = enabled;
+    updatePresentation();
+    onCursorPositionChanged();
 }
 
 void Cursor::setScale(double scale)
@@ -287,7 +296,7 @@ void Cursor::updatePresentation()
     }
     // A client cursor surface composites through the seat's container, so the
     // plane has to give the cursor back rather than draw a second one.
-    const bool wantsHardware = m_sink && m_node->wantsDisplay();
+    const bool wantsHardware = !m_softwareCursor && m_sink && m_node->wantsDisplay();
     m_hardware = wantsHardware && pushToSink();
 
     if (m_sink && !m_hardware)
@@ -322,8 +331,13 @@ void Cursor::onCursorPositionChanged()
 {
     if (m_hardware) {
         // The sink maps the logical position onto each output itself.
-        m_sink->moveCursor(m_seat.cursorPosition());
-        return;
+        if (m_sink->moveCursor(m_seat.cursorPosition()))
+            return;
+        // A monitor switch or a rejected move can lose the plane after a
+        // successful upload. Restore the scene cursor on this same event.
+        m_sink->hideCursor();
+        m_hardware = false;
+        m_node->setVisible(m_node->wantsDisplay());
     }
     m_node->setPointerPosition(m_seat.cursorPosition());
 }

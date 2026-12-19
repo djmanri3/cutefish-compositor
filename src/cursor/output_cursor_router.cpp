@@ -74,7 +74,7 @@ void OutputCursorRouter::hideCursor()
     m_activeTargets.clear();
 }
 
-void OutputCursorRouter::moveCursor(const base::PointF& position)
+bool OutputCursorRouter::moveCursor(const base::PointF& position)
 {
     m_position = position;
     std::vector<int> targets;
@@ -83,18 +83,29 @@ void OutputCursorRouter::moveCursor(const base::PointF& position)
             targets.push_back(index);
     }
     if (targets.empty())
-        return;
+        return !m_activeTargets.empty();
     if (targets != m_activeTargets) {
         hideCursor();
         for (int target : targets)
             if (upload(target))
                 m_activeTargets.push_back(target);
     }
-    for (int target : m_activeTargets)
-        m_targets[target].sink->moveCursor(
-            m_targets[target].mirrorTransform.isValid()
-                ? m_targets[target].mirrorTransform.logicalToNative(position)
-                : position - base::PointF(m_targets[target].logicalBounds.topLeft()));
+    // A partial mirror upload also needs software composition on all heads.
+    if (m_activeTargets.size() != targets.size()) {
+        hideCursor();
+        return false;
+    }
+    for (int target : m_activeTargets) {
+        const auto &output = m_targets[target];
+        const auto local = output.mirrorTransform.isValid()
+                ? output.mirrorTransform.logicalToNative(position)
+                : position - base::PointF(output.logicalBounds.topLeft());
+        if (!output.sink->moveCursor(local)) {
+            hideCursor();
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace cutefish::cursor

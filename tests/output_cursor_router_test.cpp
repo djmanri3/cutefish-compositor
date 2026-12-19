@@ -18,13 +18,14 @@ public:
     bool setCursorImage(const render::CursorImage&) override
     {
         ++images;
-        return true;
+        return accept;
     }
 
     void hideCursor() override { ++hides; }
 
-    void moveCursor(const base::PointF& point) override { position = point; }
+    bool moveCursor(const base::PointF& point) override { position = point; return true; }
 
+    bool accept = true;
     int images = 0;
     int hides = 0;
     base::PointF position;
@@ -137,4 +138,21 @@ TEST(OutputCursorRouter, ImageBetweenOutputsStaysOnTheActiveOutput)
     EXPECT_EQ(right.hides, 0);
     EXPECT_EQ(left.images, 0);
     EXPECT_EQ(router.activeTarget(), 1);
+}
+
+TEST(OutputCursorRouter, RejectingDestinationDoesNotLeaveAnInvisibleHardwareCursor)
+{
+    Sink left;
+    Sink right;
+    right.accept = false;
+    cursor::OutputCursorRouter router;
+    router.setTargets({{{0, 0, 100, 100}, &left}, {{100, 0, 100, 100}, &right}});
+    uint32_t pixel = 0xffffffff;
+    ASSERT_TRUE(router.setCursorImage({reinterpret_cast<const uint8_t*>(&pixel), {1, 1}, 4, {}}));
+    EXPECT_FALSE(router.moveCursor({120, 40}));
+    EXPECT_EQ(router.activeTarget(), -1);
+    EXPECT_EQ(left.hides, 1);
+    right.accept = true;
+    EXPECT_TRUE(router.moveCursor({130, 45}));
+    EXPECT_EQ(right.position, base::PointF(30, 45));
 }

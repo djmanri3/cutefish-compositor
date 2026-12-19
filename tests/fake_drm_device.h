@@ -136,6 +136,8 @@ public:
 
     bool moveCursor(uint32_t, const base::Point &position) override
     {
+        if (moveCursorFails)
+            return false;
         cursorPosition = position;
         ++moveCursorCalls;
         return true;
@@ -190,6 +192,7 @@ public:
     std::function<void(const void *)> beforeUnmap;
     bool primeFails = false;
     bool setCursorFails = false;
+    bool moveCursorFails = false;
     bool dumbBufferFails = false;
     bool cursorWaits = false;
     bool flipTimesMark = false;

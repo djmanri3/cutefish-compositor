@@ -45,6 +45,7 @@ Preferences::Preferences(Cursor &cursor)
 void Preferences::reload()
 {
     m_settings.reload();
+    m_cursor.setSoftwareCursor(m_settings.boolValue("Appearance/SoftwareCursor", false));
     const auto theme = m_settings.stringValue("Appearance/CursorTheme", "default");
     constexpr auto sizeKey = "Appearance/CursorSize";
     const int64_t size =

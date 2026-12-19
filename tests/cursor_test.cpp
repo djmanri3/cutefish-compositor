@@ -77,7 +77,7 @@ public:
 
     void hideCursor() override { }
 
-    void moveCursor(const base::PointF &) override { }
+    bool moveCursor(const base::PointF &) override { return true; }
 
     ui::Bitmap image;
 };
@@ -190,9 +190,10 @@ TEST(CursorScene, AHeldCursorLeavesThePlaneAloneUntilReleased)
 
         void hideCursor() override { ++hides; }
 
-        void moveCursor(const base::PointF &position) override
+        bool moveCursor(const base::PointF &position) override
         {
             moves.push_back(position);
+            return true;
         }
 
         int images = 0;

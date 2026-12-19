@@ -228,7 +228,7 @@ public:
 
     bool setCursorImage(const render::CursorImage &image) override;
     void hideCursor() override;
-    void moveCursor(const base::PointF &position) override;
+    bool moveCursor(const base::PointF &position) override;
 
     uint64_t directScanoutFrames() const { return m_directScanoutFrames; }
 

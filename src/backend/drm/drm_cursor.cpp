@@ -142,7 +142,7 @@ bool DrmCursor::upload()
     if (!m_device->setCursor(m_crtcId, buffer.info.handle, m_size, m_hotspot)) {
         CF_INFO(cfDrm) << "The driver rejected the hardware cursor; compositing it instead";
         m_failed = true;
-        m_visible = false;
+        hide();
         return false;
     }
 
@@ -150,7 +150,7 @@ bool DrmCursor::upload()
     m_visible = true;
     if (m_positioned) {
         m_moveDeferred = false;
-        m_device->moveCursor(m_crtcId, m_position - m_hotspot);
+        return move(m_position);
     }
     return true;
 }
@@ -165,17 +165,23 @@ void DrmCursor::hide()
     m_device->setCursor(m_crtcId, 0, base::Size(-1, -1), base::Point());
 }
 
-void DrmCursor::move(const base::Point& position)
+bool DrmCursor::move(const base::Point& position)
 {
     m_position = position;
     m_positioned = true;
     if (!m_visible)
-        return;
+        return false;
     if (holdsForFlip()) {
         m_moveDeferred = true;
-        return;
+        return true;
     }
-    m_device->moveCursor(m_crtcId, position - m_hotspot);
+    if (m_device->moveCursor(m_crtcId, position - m_hotspot))
+        return true;
+    // A transient KMS error can leave the plane off-screen. Retire it and
+    // allow a later image change to retry hardware presentation.
+    CF_INFO(cfDrm) << "Cursor move failed; falling back to composition";
+    hide();
+    return false;
 }
 
 void DrmCursor::setFlipPending(bool pending)
@@ -191,7 +197,7 @@ void DrmCursor::setFlipPending(bool pending)
         return;
     m_moveDeferred = false;
     if (m_visible)
-        m_device->moveCursor(m_crtcId, m_position - m_hotspot);
+        move(m_position);
 }
 
 } // namespace cutefish::backend

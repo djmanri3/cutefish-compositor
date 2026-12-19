@@ -1389,10 +1389,9 @@ void DrmOutput::hideCursor()
         m_cursor->hide();
 }
 
-void DrmOutput::moveCursor(const base::PointF &position)
+bool DrmOutput::moveCursor(const base::PointF &position)
 {
-    if (m_cursor)
-        m_cursor->move(position.toPoint());
+    return m_blanked || !m_enabled || (m_cursor && m_cursor->move(position.toPoint()));
 }
 
 } // namespace cutefish::backend

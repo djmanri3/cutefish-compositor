@@ -47,7 +47,7 @@ public:
     void hide();
 
     // `position` is where the hotspot should land, in output pixels.
-    void move(const base::Point& position);
+    bool move(const base::Point& position);
 
     // On a device whose cursor ioctls wait for flips, a visible cursor keeps
     // only the newest image and position until the flip lands.

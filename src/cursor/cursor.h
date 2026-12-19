@@ -32,6 +32,7 @@ public:
 
     // Null puts the cursor back in the scene.
     void setSink(render::CursorSink *sink);
+    void setSoftwareCursor(bool enabled);
     void setScale(double scale);
     void setTheme(const std::string &theme, int size);
     const std::string &theme() const { return m_theme; }
@@ -60,6 +61,7 @@ private:
 
     render::CursorSink *m_sink = nullptr;
     bool m_hardware = false;
+    bool m_softwareCursor = false;
     bool m_held = false;
     double m_scale = 1;
     std::string m_theme = "default";

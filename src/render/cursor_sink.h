@@ -33,8 +33,8 @@ public:
     virtual void hideCursor() = 0;
 
     // Logical desktop coordinates for the cursor's own sink, output pixels for
-    // an output.
-    virtual void moveCursor(const base::PointF& position) = 0;
+    // an output. False means the caller must resume software composition.
+    virtual bool moveCursor(const base::PointF& position) = 0;
 };
 
 } // namespace cutefish::render

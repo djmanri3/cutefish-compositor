@@ -24,6 +24,15 @@ sudo make install
 
 Pass `-DBUILD_TESTING=ON` to build the tests.
 
+## Cursor troubleshooting
+
+If the pointer disappears during video playback even after leaving the player,
+set `SoftwareCursor=true` under `[Appearance]` in
+`~/.config/cutefish/services.conf`. The compositor watches this file and
+switches to drawing the cursor in the scene. Set it to `false` or remove
+the key to restore hardware cursors. Players can still hide the pointer
+while it is idle.
+
 ## Open-source references
 
 Parts of the compositor were written with an open-source project as their

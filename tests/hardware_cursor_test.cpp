@@ -62,10 +62,11 @@ public:
         visible = false;
     }
 
-    void moveCursor(const base::PointF &position) override
+    bool moveCursor(const base::PointF &position) override
     {
         ++moveCalls;
         lastPosition = position;
+        return accept;
     }
 
     bool accept = true;
@@ -279,6 +280,24 @@ TEST_F(DrmCursorTest, HidingIsIdempotentAndClearsThePlane)
     EXPECT_EQ(m_device->setCursorCalls, calls + 1);
 }
 
+TEST_F(DrmCursorTest, RejectedMoveAfterVideoHideRetiresThePlaneAndAllowsRetry)
+{
+    auto cursor = backend::DrmCursor::create(m_device.get(), kCrtcId);
+    ASSERT_TRUE(cursor);
+    const base::Size size(24, 24);
+    const auto pixels = opaquePixels(size);
+    ASSERT_TRUE(cursor->setImage(pixels.data(), size, 96, {}));
+    ASSERT_TRUE(cursor->move({20, 30}));
+    cursor->hide();
+    m_device->moveCursorFails = true;
+    EXPECT_FALSE(cursor->setImage(pixels.data(), size, 96, {}));
+    EXPECT_FALSE(cursor->isVisible());
+    EXPECT_EQ(m_device->cursorHandle, 0u);
+    m_device->moveCursorFails = false;
+    EXPECT_TRUE(cursor->setImage(pixels.data(), size, 96, {}));
+    EXPECT_TRUE(cursor->move({80, 90}));
+}
+
 TEST_F(DrmCursorTest, MovingAHiddenCursorCostsNothing)
 {
     auto cursor = backend::DrmCursor::create(m_device.get(), kCrtcId);
@@ -441,6 +460,27 @@ TEST(HardwareCursorFallback, MotionOnAHardwareCursorDoesNotTouchTheScene)
     EXPECT_EQ(fixture.node->position(), before);
 }
 
+TEST(HardwareCursorFallback, FailedMotionRestoresTheSceneAtTheCurrentPosition)
+{
+    CursorFixture fixture;
+    fixture.cursor->setSink(&fixture.sink);
+    ASSERT_TRUE(fixture.cursor->isHardware());
+    fixture.sink.accept = false;
+    fixture.input.warpPointer({120, 75});
+    EXPECT_FALSE(fixture.cursor->isHardware());
+    EXPECT_FALSE(fixture.sink.visible);
+    EXPECT_TRUE(fixture.node->isVisible());
+    EXPECT_EQ(fixture.node->position(),
+              base::Point(120, 75) - cursor::load(input::CursorShape::Default, 24).front().hotspot);
+    fixture.seat.setCompositorCursorShape(input::CursorShape::Hidden);
+    fixture.input.warpPointer({130, 90});
+    EXPECT_FALSE(fixture.node->isVisible());
+    fixture.sink.accept = true;
+    fixture.seat.setCompositorCursorShape(input::CursorShape::Default);
+    EXPECT_TRUE(fixture.cursor->isHardware());
+    EXPECT_TRUE(fixture.sink.visible);
+}
+
 TEST(HardwareCursorFallback, ARefusingSinkLeavesTheCursorComposited)
 {
     CursorFixture fixture;
@@ -465,6 +505,26 @@ TEST(HardwareCursorFallback, AHiddenCursorIsTakenOffThePlane)
 
     EXPECT_FALSE(fixture.sink.visible);
     EXPECT_FALSE(fixture.cursor->isHardware());
+    EXPECT_FALSE(fixture.node->isVisible());
+}
+
+TEST(HardwareCursorFallback, SoftwarePreferenceSurvivesVideoHideAndSinkChanges)
+{
+    CursorFixture fixture;
+    fixture.cursor->setSink(&fixture.sink);
+    fixture.cursor->setSoftwareCursor(true);
+    EXPECT_FALSE(fixture.sink.visible);
+    EXPECT_TRUE(fixture.node->isVisible());
+    fixture.seat.setCompositorCursorShape(input::CursorShape::Hidden);
+    fixture.cursor->setSink(nullptr);
+    fixture.cursor->setSink(&fixture.sink);
+    fixture.input.warpPointer({80, 90});
+    EXPECT_FALSE(fixture.node->isVisible());
+    fixture.seat.setCompositorCursorShape(input::CursorShape::Default);
+    EXPECT_TRUE(fixture.node->isVisible());
+    EXPECT_FALSE(fixture.sink.visible);
+    fixture.cursor->setSoftwareCursor(false);
+    EXPECT_TRUE(fixture.sink.visible);
     EXPECT_FALSE(fixture.node->isVisible());
 }
 
